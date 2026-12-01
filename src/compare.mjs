@@ -1,4 +1,4 @@
-import { captureSite } from './capture.mjs'
+import { captureSite, launch } from './capture.mjs'
 import { applyRules } from './config.mjs'
 import { matchTrees } from './match.mjs'
 import { diffDom, diffPage } from './diff.mjs'
@@ -26,7 +26,7 @@ function compareOne(b, a, options) {
 /**
  * Compares two versions of a site, each given as its origin. A view with findings is captured again, both versions of it:
  * - what differs between the two captures of the OLD version is the page's own noise (a clock, a carousel) and is dropped,
- * - what did not happen again is dropped too, except errors, which stay as warnings.
+ * - what did not happen again, every time, is dropped too, except errors, which stay as warnings.
  */
 export async function guard(browser, beforeOrigin, afterOrigin, config) {
 	const options = { ...DEFAULTS, ...config }
@@ -35,19 +35,31 @@ export async function guard(browser, beforeOrigin, afterOrigin, config) {
 	if (broken.length) throw new Error(`The old version does not load: ${[...new Set(broken.map(p => `${p.path} (${p.errors.at(-1)?.text ?? p.status})`))].join(', ')}`)
 	const after = await captureSite(browser, afterOrigin, config)
 	const pages = [...before].map(([key, b]) => ({ key, path: b.path, width: b.width, ...compareOne(b, after.get(key), options) }))
-	const suspects = pages.filter(p => p.findings.length)
-	const views = suspects.map(p => [p.width, p.path])
-	const before2 = await captureSite(browser, beforeOrigin, config, views, 2)
-	const after2 = await captureSite(browser, afterOrigin, config, views, 2)
-	for (const p of suspects) {
-		const b = before.get(p.key), b2 = before2.get(p.key)
-		const noise = new Set(b2.dom ? compareOne(b, b2, options).findings.map(keyOf) : [])
-		const again = new Set(compareOne(b2.dom ? b2 : b, after2.get(p.key), options).findings.map(keyOf))
-		p.noise = p.findings.filter(f => noise.has(keyOf(f)) || !again.has(keyOf(f)))
-		p.findings = p.findings.filter(f => !noise.has(keyOf(f))).flatMap(f => (again.has(keyOf(f)) ? [f] : f.severity === 'error' ? [{ ...f, severity: 'warning', text: `${f.text} (tylko w 1 z 2 prób)` }] : []))
+	let suspects = pages.filter(p => p.findings.length)
+	const first = new Map(pages.map(p => [p.key, { b: before.get(p.key), a: after.get(p.key) }]))
+	// Two more rounds, each in a browser of its own and under less load than the one before.
+	const unsure = suspects.length
+	for (const load of [2, 1]) {
+		suspects = suspects.filter(p => p.findings.length)
+		if (!suspects.length) break
+		const fresh = await launch()
+		const views = suspects.map(p => [p.width, p.path])
+		const b2 = await captureSite(fresh, beforeOrigin, config, views, load)
+		const a2 = await captureSite(fresh, afterOrigin, config, views, load)
+		await fresh.close()
+		for (const p of suspects) {
+			const { b, a } = first.get(p.key), old = b2.get(p.key).dom ? b2.get(p.key) : b
+			const keys = (x, y) => new Set(compareOne(x, y, options).findings.map(keyOf))
+			const noise = keys(b, old), again = keys(old, a2.get(p.key)), crossed = keys(old, a)
+			p.findings = p.findings.filter(f => !noise.has(keyOf(f))).flatMap(f => {
+				if (again.has(keyOf(f)) && crossed.has(keyOf(f))) return [f]
+				if (f.severity !== 'error' && !f.flaky) return []
+				return [f.flaky ? f : { ...f, severity: 'warning', flaky: true, text: `${f.text} (nie w każdej próbie)` }]
+			})
+		}
 	}
 	for (const p of pages) p.findings = p.findings.map(f => ({ ...f, path: p.path, width: p.width }))
-	return { ...summarise(pages), before, after }
+	return { ...summarise(pages), remeasured: unsure, before, after }
 }
 
 function summarise(pages) {

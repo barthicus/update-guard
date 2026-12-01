@@ -44,7 +44,7 @@ the job or deployed somewhere the job can reach.
 
 Every page is captured as a screenshot plus a tree of its elements (position, styles, text, pictures). Elements of the two versions
 are paired, changes are traced to their cause (a bigger heading is reported, the things it pushes down are not), and pixels are compared where the
-element tree sees nothing. A page with findings is captured again: differences that the old version has with itself, or that do not repeat, are dropped.
+element tree sees nothing. A page with findings is captured twice more: differences that the old version has with itself, or that do not repeat, are dropped.
 
 Not covered: hover and other interactions, animations and video content, pages behind a login without `storageState`, other browsers than Chrome.
 

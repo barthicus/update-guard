@@ -26,7 +26,7 @@ try {
 	a.close()
 	writeReport(v.out, result, result.before, result.after, v.name)
 	console.log(toMarkdown(result, v.name))
-	console.error(`Checked: ${config.pages.join(', ')} at ${config.widths.join(', ')} px`)
+	console.error(`Checked: ${config.pages.join(', ')} at ${config.widths.join(', ')} px; views measured again: ${result.remeasured}`)
 	process.exitCode = { ok: 0, warning: 1, error: 2 }[result.status]
 } catch (e) {
 	console.error(`update-guard failed: ${e.message}`)

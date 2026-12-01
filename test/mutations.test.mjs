@@ -50,7 +50,7 @@ let browser
 before(async () => { browser = await launch() })
 after(() => browser.close())
 
-describe('names what changed', () => {
+describe('names what changed', { concurrency: 3 }, () => {
 	for (const [name, mutate, expected, max, severity = 'warning'] of CASES) {
 		it(name, async () => {
 			const r = await runMutation(browser, site, 'index.html', mutate, { pages: ['/index.html'] })
@@ -65,6 +65,14 @@ describe('stays quiet', () => {
 	for (const [name, mutate] of QUIET) {
 		it(name, async () => assert.deepEqual(lines(await runMutation(browser, site, 'index.html', mutate, { pages: ['/index.html'] })), []))
 	}
+	it('things revealed on scroll, on a slow machine', async () => {
+		process.env.UPDATE_GUARD_CPU = '6'
+		try {
+			assert.deepEqual(lines(await runMutation(browser, site, 'reveal.html', null, { pages: ['/reveal.html'] })), [])
+		} finally {
+			delete process.env.UPDATE_GUARD_CPU
+		}
+	})
 	it('a page with its own noise (random number), and still sees a real change there', async () => {
 		const noisy = await runMutation(browser, site, 'noisy.html', null, { pages: ['/noisy.html'] })
 		assert.deepEqual(lines(noisy), [])

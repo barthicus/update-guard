@@ -1,16 +1,27 @@
+import pixelmatch from 'pixelmatch'
 import { chromium } from 'playwright-core'
+import { PNG } from 'pngjs'
 import { snapshotPage } from './snapshot.mjs'
+
+function samePicture(a, b) {
+	if (a.equals(b)) return true
+	const [x, y] = [PNG.sync.read(a), PNG.sync.read(b)]
+	return x.width === y.width && x.height === y.height && pixelmatch(x.data, y.data, null, x.width, x.height, { threshold: 0.12 }) < 40
+}
 
 export const launch = () => chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' })
 
 async function settle(page) {
 	await page.evaluate(async () => {
 		const wait = ms => new Promise(r => setTimeout(r, ms))
-		for (let y = 0; y < document.documentElement.scrollHeight; y += 600) {
+		// Wait for drawn frames, not for time: on a slow machine a timer outruns the observers that reveal things on scroll.
+		const frames = n => new Promise(r => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : setTimeout(r)); f() })
+		for (let y = 0; y < document.documentElement.scrollHeight; y += 400) {
 			scrollTo({ top: y, behavior: 'instant' })
-			await wait(30)
+			await frames(3)
 		}
 		scrollTo({ top: 0, behavior: 'instant' })
+		await frames(10)
 		await document.fonts.ready
 		// Lazy images: load them all, and wait until each one is decoded (loaded is not yet drawn).
 		for (const i of document.images) i.loading = 'eager', (i.decoding = 'sync')
@@ -71,6 +82,8 @@ async function capturePage(browser, origin, path, width, config) {
 	const errors = []
 	const ctx = await newContext(browser, width, opts)
 	const page = await ctx.newPage()
+	// For testing the tool itself: UPDATE_GUARD_CPU=6 runs the pages on a processor six times slower.
+	if (process.env.UPDATE_GUARD_CPU) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.UPDATE_GUARD_CPU) })
 	const clean = s => s.replaceAll(origin, '').replace(/([\w[\]-]+)\.[\w-]{8,}(\.\w+)/g, '$1$2').slice(0, 200)
 	page.on('pageerror', e => errors.push({ type: 'js', text: clean(e.message) }))
 	page.on('response', r => {
@@ -88,10 +101,20 @@ async function capturePage(browser, origin, path, width, config) {
 		// A preview behind a sign-in page must not pass as "nothing changed".
 		if (new URL(page.url()).origin !== origin) throw new Error(`redirected to another site: ${new URL(page.url()).origin}`)
 		if (out.status === 401 || out.status === 403) throw new Error(`access denied (${out.status})`)
+		await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important}video,audio{filter:brightness(0)!important}' })
 		await settle(page)
 		if (config.mask?.length) await page.addStyleTag({ content: `${config.mask.join(',')}{visibility:hidden!important}` })
-		out.dom = await page.evaluate(snapshotPage)
-		out.png = await page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide' })
+		// A full-page screenshot can itself wake the page up (observers see a taller window). Take the elements between two
+		// screenshots, and only trust them when both screenshots show the same thing.
+		const shot = () => page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide' })
+		let png = await shot()
+		for (let i = 0; i < 4; i++) {
+			await page.waitForTimeout(200)
+			out.dom = await page.evaluate(snapshotPage)
+			out.png = await shot()
+			if (samePicture(png, out.png)) break
+			png = out.png
+		}
 	} catch (e) {
 		errors.push({ type: 'fatal', text: clean(e.message.split('\n')[0]) })
 	}
