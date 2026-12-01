@@ -1,0 +1,111 @@
+import { chromium } from 'playwright-core'
+import { snapshotPage } from './snapshot.mjs'
+
+export const launch = () => chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' })
+
+async function settle(page) {
+	await page.evaluate(async () => {
+		const wait = ms => new Promise(r => setTimeout(r, ms))
+		for (let y = 0; y < document.documentElement.scrollHeight; y += 600) {
+			scrollTo({ top: y, behavior: 'instant' })
+			await wait(30)
+		}
+		scrollTo({ top: 0, behavior: 'instant' })
+		await document.fonts.ready
+		// Lazy images: load them all, and wait until each one is decoded (loaded is not yet drawn).
+		for (const i of document.images) i.loading = 'eager', (i.decoding = 'sync')
+		await Promise.race([Promise.all([...document.images].map(i => i.decode().catch(() => {}))), wait(10_000)])
+		document.querySelectorAll('video').forEach(v => { v.pause(); v.removeAttribute('autoplay') })
+		await wait(300)
+		// Finite animations jump to their end, endless ones to their start: the same frame every time.
+		for (const a of document.getAnimations()) {
+			try { a.effect.getComputedTiming().endTime === Infinity ? a.cancel() : a.finish() } catch { a.cancel() }
+		}
+		await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+	})
+}
+
+// Layout shift of a first visit, on a slowed-down connection (a fast one hides shifts caused by late fonts and images).
+async function measureCls(browser, url, width, opts) {
+	const ctx = await newContext(browser, width, opts)
+	const page = await ctx.newPage()
+	const cdp = await ctx.newCDPSession(page)
+	await cdp.send('Network.enable')
+	await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 100, downloadThroughput: 1_250_000, uploadThroughput: 500_000 })
+	await page.route('**/*', r => (r.request().resourceType() === 'media' ? r.abort() : r.fallback()))
+	await page.addInitScript(() => {
+		window.__cls = { value: 0, sources: {} }
+		new PerformanceObserver(list => {
+			for (const e of list.getEntries()) {
+				if (e.hadRecentInput) continue
+				window.__cls.value += e.value
+				for (const s of e.sources) {
+					const n = s.node?.nodeType === 1 ? s.node : s.node?.parentElement
+					if (!n) continue
+					const label = n.getAttribute('aria-label') || n.getAttribute('alt') || (n.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 40)
+					const key = `${n.tagName.toLowerCase()}${n.id ? '#' + n.id : ''}${label ? ` „${label}”` : ''}`
+					window.__cls.sources[key] = (window.__cls.sources[key] || 0) + e.value
+				}
+			}
+		}).observe({ type: 'layout-shift', buffered: true })
+	})
+	try {
+		await page.goto(url, { waitUntil: 'load', timeout: opts.timeout })
+		await page.waitForTimeout(700)
+		return await page.evaluate(() => ({ value: window.__cls.value, sources: Object.entries(window.__cls.sources).sort((a, b) => b[1] - a[1]).slice(0, 3).map(s => s[0]) }))
+	} catch {
+		return { value: 0, sources: [] }
+	} finally {
+		await ctx.close()
+	}
+}
+
+async function newContext(browser, width, opts) {
+	const ctx = await browser.newContext({ viewport: { width, height: opts.height }, reducedMotion: 'reduce', locale: opts.locale, timezoneId: 'Europe/Warsaw', extraHTTPHeaders: opts.headers, storageState: opts.storageState })
+	if (opts.blockExternal) await ctx.route('**/*', r => (r.request().isNavigationRequest() || new URL(r.request().url()).origin === opts.origin || !r.request().url().startsWith('http') ? r.continue() : r.abort()))
+	return ctx
+}
+
+async function capturePage(browser, origin, path, width, config) {
+	const opts = { height: 900, timeout: 30_000, locale: 'en-US', blockExternal: true, ...config, origin }
+	const errors = []
+	const ctx = await newContext(browser, width, opts)
+	const page = await ctx.newPage()
+	const clean = s => s.replaceAll(origin, '').replace(/([\w[\]-]+)\.[\w-]{8,}(\.\w+)/g, '$1$2').slice(0, 200)
+	page.on('pageerror', e => errors.push({ type: 'js', text: clean(e.message) }))
+	page.on('response', r => {
+		const own = new URL(r.url()).origin === origin
+		if (own && r.status() >= 400 && r.request().resourceType() !== 'document') errors.push({ type: 'resource', text: clean(`${r.status()} ${new URL(r.url()).pathname}`) })
+	})
+	page.on('requestfailed', r => {
+		if (new URL(r.url()).origin === origin && r.failure()?.errorText !== 'net::ERR_ABORTED') errors.push({ type: 'resource', text: clean(`${r.failure()?.errorText} ${new URL(r.url()).pathname}`) })
+	})
+	page.on('console', m => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && errors.push({ type: 'console', text: clean(m.text()) }))
+	const out = { path, width, errors, status: 0 }
+	try {
+		const res = await page.goto(origin + path, { waitUntil: 'load', timeout: opts.timeout })
+		out.status = res?.status() ?? 0
+		// A preview behind a sign-in page must not pass as "nothing changed".
+		if (new URL(page.url()).origin !== origin) throw new Error(`redirected to another site: ${new URL(page.url()).origin}`)
+		if (out.status === 401 || out.status === 403) throw new Error(`access denied (${out.status})`)
+		await settle(page)
+		if (config.mask?.length) await page.addStyleTag({ content: `${config.mask.join(',')}{visibility:hidden!important}` })
+		out.dom = await page.evaluate(snapshotPage)
+		out.png = await page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide' })
+	} catch (e) {
+		errors.push({ type: 'fatal', text: clean(e.message.split('\n')[0]) })
+	}
+	await ctx.close()
+	const clsWidths = [Math.min(...config.widths), Math.max(...config.widths)]
+	out.cls = clsWidths.includes(width) ? await measureCls(browser, origin + path, width, opts) : { value: 0, sources: [] }
+	return out
+}
+
+/** Every page at every width (or only the given views); returns a map keyed `<width> <path>`. */
+export async function captureSite(browser, origin, config, views = config.widths.flatMap(w => config.pages.map(p => [w, p])), concurrency = config.concurrency ?? 4) {
+	const jobs = [...views], out = new Map()
+	await Promise.all(Array.from({ length: concurrency }, async () => {
+		for (let j; (j = jobs.shift()); ) out.set(`${j[0]} ${j[1]}`, await capturePage(browser, origin, j[1], j[0], config))
+	}))
+	return out
+}

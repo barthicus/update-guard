@@ -1,0 +1,33 @@
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+  action:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Make a broken copy of the test site
+        run: cp -r test/fixture broken && sed -i 's#</body>#<script>missingFunction()</script></body>#' broken/index.html
+      - id: same
+        uses: ./
+        with: { before: test/fixture, after: test/fixture, name: no change }
+      - id: broken
+        continue-on-error: true
+        uses: ./
+        with: { before: test/fixture, after: broken, name: broken on purpose, artifact: broken-report }
+      - run: test "${{ steps.same.outputs.status }}" = ok && test "${{ steps.broken.outputs.status }}" = error && test "${{ steps.broken.outcome }}" = failure

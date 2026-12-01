@@ -1,0 +1,63 @@
+name: update-guard
+description: Compares a site before and after a dependency update and says what changed.
+inputs:
+  before:
+    description: The old version, a build folder or an address
+    required: true
+  after:
+    description: The new version, a build folder or an address
+    required: true
+  config:
+    description: Path to the project's config file
+    default: ''
+  name:
+    description: Title of the report
+    default: ''
+  fail-on:
+    description: "When to fail the job: warning (any difference), error (the site is broken) or never (report only). A failure of the tool itself always fails it."
+    default: warning
+  artifact:
+    description: Name of the artifact with the report
+    default: update-guard-report
+outputs:
+  status:
+    description: ok, warning or error
+    value: ${{ steps.guard.outputs.status }}
+runs:
+  using: composite
+  steps:
+    - name: Install update-guard
+      shell: bash
+      run: npm ci --ignore-scripts --omit=dev --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH"
+    - name: Compare
+      id: guard
+      shell: bash
+      env:
+        BEFORE: ${{ inputs.before }}
+        AFTER: ${{ inputs.after }}
+        CONFIG: ${{ inputs.config }}
+        NAME: ${{ inputs.name }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        REPORT: ${{ runner.temp }}/update-guard
+      run: |
+        case "$FAIL_ON" in warning|error|never) ;; *) echo "::error::fail-on must be warning, error or never"; exit 2 ;; esac
+        rm -rf "$REPORT"
+        code=0
+        node "$GITHUB_ACTION_PATH/bin/update-guard.mjs" --before "$BEFORE" --after "$AFTER" --out "$REPORT" --name "$NAME" ${CONFIG:+--config "$CONFIG"} || code=$?
+        # No report means the tool failed, which must never look like a pass.
+        if [ ! -f "$REPORT/report.json" ]; then echo "::error::update-guard could not compare the two versions, see the log above"; exit 2; fi
+        status=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).status' "$REPORT/report.json")
+        echo "status=$status" >> "$GITHUB_OUTPUT"
+        cat "$REPORT/report.md" >> "$GITHUB_STEP_SUMMARY"
+        case "$status/$FAIL_ON" in
+          ok/*|*/never|warning/error) exit 0 ;;
+          *) exit "$code" ;;
+        esac
+    - name: Keep the report
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.artifact }}
+        path: ${{ runner.temp }}/update-guard
+        if-no-files-found: ignore
+        retention-days: 30

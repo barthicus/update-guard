@@ -1,0 +1,11 @@
+{
+  "name": "update-guard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Compares a site before and after a dependency update and says what changed.",
+  "bin": { "update-guard": "bin/update-guard.mjs" },
+  "scripts": { "test": "node --test test/*.test.mjs" },
+  "engines": { "node": ">=22" },
+  "dependencies": { "pixelmatch": "7.1.0", "playwright-core": "1.65.1", "pngjs": "7.0.0" }
+}
