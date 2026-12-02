@@ -1,6 +1,6 @@
 # update-guard
 
-Compares a site before and after a dependency update and says, in Polish, what changed: "nagłówek „Our team”: wielkość czcionki: 32px → 40px".
+Compares a site before and after a dependency update and says, in plain English, what changed: "heading “Our team”: font size: 32px → 40px".
 
     node bin/update-guard.mjs --before <dir|url> --after <dir|url> [--config file.json] [--out report] [--name "Astro 7.4.13"]
 

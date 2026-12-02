@@ -9,30 +9,30 @@ import { css, lines, runMutation, swap } from './harness.mjs'
 
 // [what is broken, how, what the report must say, most findings allowed, severity]
 const CASES = [
-	['font size of one heading', css('#team h2{font-size:40px}'), /„Our team”.*wielkość czcionki: 32px → 40px/, 1],
-	['font family of one paragraph', css('#team p:first-of-type{font-family:Georgia,serif}'), /„Four people in one room.”.*krój czcionki: Arial, sans-serif → Georgia, serif/, 1],
-	['font family of the whole page', css('body{font-family:Georgia,serif}'), /cała strona.*krój czcionki/, 2],
-	['font size of the whole page', css('body{font-size:17px}'), /cała strona.*wielkość czcionki: 16px → 17px/, 2],
-	['text colour', css('.lead{color:#a00}'), /„We build things.*kolor tekstu/, 1],
-	['picture pushed 10 px down by its margin', css('.photo{margin-top:26px}'), /„The team”.*margines \(góra\): 0px → 26px.*przesunięty o 10 px w dół/, 1],
-	['picture moved 10 px by position', css('.photo{position:relative;top:10px}'), /„The team”.*przesunięty o 10 px w dół/, 1],
-	['picture moved sideways', css('.photo{transform:translateX(14px)}'), /„The team”.*przesunięty o 14 px w prawo/, 1],
-	['picture removed', swap(/<img class="photo"[^>]*>/, ''), /„The team” \(team.png\).*zniknął ze strony/, 1],
-	['picture hidden', css('.photo{display:none}'), /„The team”.*niewidoczny: display: none/, 1],
-	['picture file missing', swap('src="team.png"', 'src="missing.png"'), /„The team”.*nie wczytuje się/, 3, 'error'],
-	['same file name, other picture', (html, dir) => { fs.copyFileSync(path.join(dir, 'office2.png'), path.join(dir, 'office.png')); return html }, /„Office”.*przedstawia co innego/, 1],
-	['picture swapped for another file', swap('src="office.png"', 'src="office2.png"'), /„Office”.*inny plik obrazka: office.png → office2.png/, 1],
-	['picture squashed', css('.photo{height:150px}'), /„The team”.*wysokość: 200px → 150px/, 1],
-	['button colour and corners', css('#intro .btn{background:#0a0;border-radius:0}'), /„Start a project”.*kolor tła.*zaokrąglenie rogów/, 1],
-	['button padding', css('#intro .btn{padding:4px 8px}'), /„Start a project”.*odstęp wewnętrzny/, 1],
-	['decoration gone', css('.lead::after{content:none}'), /„We build things.*zniknęła dekoracja ::after/, 1],
-	['whole section removed', swap(/<section id="team">.*?<\/section>/s, ''), /sekcja.*zniknął ze strony, razem z: obrazek „The team”/, 1],
-	['columns collapse', css('.cards{grid-template-columns:1fr}'), /kolumny siatki/, 1],
-	['text changed', swap('Four people', 'Five people'), /zmienił się tekst: „Four people in one room.” → „Five people in one room.”/, 1],
-	['link changed', swap('href="/contact"', 'href="/kontakt"'), /link prowadzi gdzie indziej: \/contact → \/kontakt/, 1],
-	['page wider than the screen', swap('<footer>', '<div style="width:1600px;height:1px"></div><footer>'), /strona jest szersza niż ekran/, 2],
-	['JavaScript error', swap('</body>', '<script>missingFunction()</script></body>'), /nowy błąd JavaScript: missingFunction is not defined/, 1, 'error'],
-	['stylesheet missing', swap('</head>', '<link rel="stylesheet" href="/gone.css"></head>'), /nie wczytuje się plik: 404 \/gone.css/, 1, 'error'],
+	['font size of one heading', css('#team h2{font-size:40px}'), /“Our team”.*font size: 32px → 40px/, 1],
+	['font family of one paragraph', css('#team p:first-of-type{font-family:Georgia,serif}'), /“Four people in one room.”.*typeface: Arial, sans-serif → Georgia, serif/, 1],
+	['font family of the whole page', css('body{font-family:Georgia,serif}'), /whole page.*typeface/, 2],
+	['font size of the whole page', css('body{font-size:17px}'), /whole page.*font size: 16px → 17px/, 2],
+	['text colour', css('.lead{color:#a00}'), /“We build things.*text color/, 1],
+	['picture pushed 10 px down by its margin', css('.photo{margin-top:26px}'), /“The team”.*margin \(top\): 0px → 26px.*moved 10 px down/, 1],
+	['picture moved 10 px by position', css('.photo{position:relative;top:10px}'), /“The team”.*moved 10 px down/, 1],
+	['picture moved sideways', css('.photo{transform:translateX(14px)}'), /“The team”.*moved 14 px right/, 1],
+	['picture removed', swap(/<img class="photo"[^>]*>/, ''), /“The team” \(team.png\).*disappeared from the page/, 1],
+	['picture hidden', css('.photo{display:none}'), /“The team”.*not visible: display: none/, 1],
+	['picture file missing', swap('src="team.png"', 'src="missing.png"'), /“The team”.*fails to load/, 3, 'error'],
+	['same file name, other picture', (html, dir) => { fs.copyFileSync(path.join(dir, 'office2.png'), path.join(dir, 'office.png')); return html }, /“Office”.*shows something else/, 1],
+	['picture swapped for another file', swap('src="office.png"', 'src="office2.png"'), /“Office”.*different image file: office.png → office2.png/, 1],
+	['picture squashed', css('.photo{height:150px}'), /“The team”.*height: 200px → 150px/, 1],
+	['button colour and corners', css('#intro .btn{background:#0a0;border-radius:0}'), /“Start a project”.*background color.*corner radius/, 1],
+	['button padding', css('#intro .btn{padding:4px 8px}'), /“Start a project”.*padding/, 1],
+	['decoration gone', css('.lead::after{content:none}'), /“We build things.*::after decoration disappeared/, 1],
+	['whole section removed', swap(/<section id="team">.*?<\/section>/s, ''), /section.*disappeared from the page, along with image “The team”/, 1],
+	['columns collapse', css('.cards{grid-template-columns:1fr}'), /grid columns/, 1],
+	['text changed', swap('Four people', 'Five people'), /text changed: “Four people in one room.” → “Five people in one room.”/, 1],
+	['link changed', swap('href="/contact"', 'href="/kontakt"'), /link points elsewhere: \/contact → \/kontakt/, 1],
+	['page wider than the screen', swap('<footer>', '<div style="width:1600px;height:1px"></div><footer>'), /page is \d+ px wider than the screen/, 2],
+	['JavaScript error', swap('</body>', '<script>missingFunction()</script></body>'), /new JavaScript error: missingFunction is not defined/, 1, 'error'],
+	['stylesheet missing', swap('</head>', '<link rel="stylesheet" href="/gone.css"></head>'), /file fails to load: 404 \/gone.css/, 1, 'error'],
 	['layout shift while loading', swap('</body>', '<script>setTimeout(()=>{const d=document.createElement("div");d.style.height="300px";document.querySelector("main").prepend(d);setTimeout(()=>d.remove(),150)},200)</script></body>'), /CLS 0\.000 → 0\.\d+/, 1],
 ]
 
@@ -77,7 +77,7 @@ describe('stays quiet', () => {
 		const noisy = await runMutation(browser, site, 'noisy.html', null, { pages: ['/noisy.html'] })
 		assert.deepEqual(lines(noisy), [])
 		const real = await runMutation(browser, site, 'noisy.html', css('h2{font-size:40px}'), { pages: ['/noisy.html'] })
-		assert.ok(lines(real).some(l => /wielkość czcionki/.test(l)), lines(real).join())
+		assert.ok(lines(real).some(l => /font size/.test(l)), lines(real).join())
 	})
 })
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { applyRules, checkConfig, loadConfig, matches, selectPages } from '../src/config.mjs'
 
-const finding = (type, el = 'obrazek „Map”', severity = 'warning') => ({ type, el, severity })
+const finding = (type, el = 'image “Map”', severity = 'warning') => ({ type, el, severity })
 
 describe('config', () => {
 	it('works with no file at all', () => assert.deepEqual(checkConfig({}).widths, [360, 768, 1440]))
@@ -27,7 +27,7 @@ describe('config', () => {
 		assert.ok(!matches('/work/', '/work/x/'))
 	})
 	it('applies severities and exceptions', () => {
-		const c = checkConfig({ checks: { cls: 'error', text: 'off' }, ignore: [{ page: '/contact/', element: '„Map”', check: 'pixels' }] })
+		const c = checkConfig({ checks: { cls: 'error', text: 'off' }, ignore: [{ page: '/contact/', element: '“Map”', check: 'pixels' }] })
 		assert.deepEqual(applyRules([finding('cls'), finding('text')], '/', c).map(f => [f.type, f.severity]), [['cls', 'error']])
 		assert.equal(applyRules([finding('pixels')], '/contact/', c).length, 0)
 		assert.equal(applyRules([finding('pixels')], '/', c).length, 1)

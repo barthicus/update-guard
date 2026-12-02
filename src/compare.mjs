@@ -54,7 +54,7 @@ export async function guard(browser, beforeOrigin, afterOrigin, config) {
 			p.findings = p.findings.filter(f => !noise.has(keyOf(f))).flatMap(f => {
 				if (again.has(keyOf(f)) && crossed.has(keyOf(f))) return [f]
 				if (f.severity !== 'error' && !f.flaky) return []
-				return [f.flaky ? f : { ...f, severity: 'warning', flaky: true, text: `${f.text} (nie w każdej próbie)` }]
+				return [f.flaky ? f : { ...f, severity: 'warning', flaky: true, text: `${f.text} (not in every run)` }]
 			})
 		}
 	}

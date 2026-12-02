@@ -77,7 +77,7 @@ async function measureCls(browser, url, width, opts) {
 					const n = s.node?.nodeType === 1 ? s.node : s.node?.parentElement
 					if (!n) continue
 					const label = n.getAttribute('aria-label') || n.getAttribute('alt') || (n.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 40)
-					const key = `${n.tagName.toLowerCase()}${n.id ? '#' + n.id : ''}${label ? ` „${label}”` : ''}`
+					const key = `${n.tagName.toLowerCase()}${n.id ? '#' + n.id : ''}${label ? ` “${label}”` : ''}`
 					window.__cls.sources[key] = (window.__cls.sources[key] || 0) + e.value
 				}
 			}

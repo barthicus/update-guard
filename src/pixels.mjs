@@ -52,7 +52,7 @@ const overlaps = (r, n) => n && r.x < n.x + n.w && r.x + r.w > n.x && r.y < n.y 
 export function diffPixels(before, after, pairs, domFindings) {
 	const A = decode(before), B = decode(after)
 	const findings = []
-	const report = (p, n, share, at) => findings.push({ severity: 'warning', type: 'pixels', el: label(n), kind: kindKey(n), region: region(p), text: `wygląda inaczej, choć style i położenie się nie zmieniły (zmienione ${share < 1 ? '<1' : Math.round(share)}% powierzchni)`, before: at?.[0] ?? { x: n.x, y: n.y, w: n.w, h: n.h }, after: at?.[1] ?? { x: p.b.x, y: p.b.y, w: p.b.w, h: p.b.h } })
+	const report = (p, n, share, at) => findings.push({ severity: 'warning', type: 'pixels', el: label(n), kind: kindKey(n), region: region(p), text: `looks different although its styles and position did not change (${share < 1 ? '<1' : Math.round(share)}% of its area changed)`, before: at?.[0] ?? { x: n.x, y: n.y, w: n.w, h: n.h }, after: at?.[1] ?? { x: p.b.x, y: p.b.y, w: p.b.w, h: p.b.h } })
 	const geometryChanged = A.height !== B.height || A.width !== B.width || pairs.some(p => p.a.visible && (Math.abs(p.dx) >= 1 || Math.abs(p.dy) >= 1 || Math.abs(p.dw) >= 1 || Math.abs(p.dh) >= 1)) || domFindings.some(f => f.type === 'gone' || f.type === 'new')
 	const total = A.width === B.width && A.height === B.height ? changed(A, B) : null
 	if (!geometryChanged) {

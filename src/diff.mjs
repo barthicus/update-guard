@@ -7,7 +7,7 @@ const SIDES = /^(margin|padding|border)-(top|right|bottom|left)(-(width|color))?
 const FONT = new Set(['font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'text-transform'])
 const px = v => (/^-?[\d.]+px$/.test(v) ? parseFloat(v) : null)
 const near = (a, b) => Math.abs(a - b) <= 0.015 * Math.max(1, Math.abs(b))
-const SIDE_NAMES = { top: 'góra', right: 'prawo', bottom: 'dół', left: 'lewo' }
+const SIDE_NAMES = { top: 'top', right: 'right', bottom: 'bottom', left: 'left' }
 const round = n => Math.round(n * 10) / 10
 
 const NUM = /-?\d*\.?\d+(?:e-?\d+)?/g
@@ -49,12 +49,12 @@ function ownStyleChanges(p, rootRatio) {
 
 function pseudoChanges(x, y, name) {
 	if (!x && !y) return []
-	if (!x) return [{ prop: name, text: `pojawiła się dekoracja ${name}` }]
-	if (!y) return [{ prop: name, text: `zniknęła dekoracja ${name}` }]
-	return changesOf(x, y).map(c => ({ ...c, prop: c.prop, text: `dekoracja ${name}: ${propName(c.prop)} ${short(c.from)} → ${short(c.to)}` }))
+	if (!x) return [{ prop: name, text: `${name} decoration appeared` }]
+	if (!y) return [{ prop: name, text: `${name} decoration disappeared` }]
+	return changesOf(x, y).map(c => ({ ...c, prop: c.prop, text: `${name} decoration: ${propName(c.prop)} ${short(c.from)} → ${short(c.to)}` }))
 }
 
-const short = v => (v.length > 60 ? v.slice(0, 59) + '…' : v || 'brak')
+const short = v => (v.length > 60 ? v.slice(0, 59) + '…' : v || 'none')
 const styleText = changes => {
 	const out = []
 	const groups = new Map()
@@ -69,7 +69,7 @@ const styleText = changes => {
 	return out
 }
 
-const movement = (dx, dy) => [Math.abs(dy) >= 1 && `${round(Math.abs(dy))} px w ${dy > 0 ? 'dół' : 'górę'}`, Math.abs(dx) >= 1 && `${round(Math.abs(dx))} px w ${dx > 0 ? 'prawo' : 'lewo'}`].filter(Boolean).join(' i ')
+const movement = (dx, dy) => [Math.abs(dy) >= 1 && `${round(Math.abs(dy))} px ${dy > 0 ? 'down' : 'up'}`, Math.abs(dx) >= 1 && `${round(Math.abs(dx))} px ${dx > 0 ? 'right' : 'left'}`].filter(Boolean).join(' and ')
 const rect = n => n && { x: n.x, y: n.y, w: n.w, h: n.h }
 const hasContent = n => n.visible && (n.text || n.img || ['svg', 'video', 'canvas', 'iframe', 'input', 'textarea', 'select'].includes(n.tag) || n.kids.some(hasContent) || n.style['background-image'] !== 'none' || n.style['background-color'] !== 'rgba(0, 0, 0, 0)')
 
@@ -77,7 +77,7 @@ export function diffDom(before, after, root, tolerance = 2) {
 	const findings = []
 	const add = (severity, type, p, n, text, extra = {}) => findings.push({ severity, type, el: label(n), kind: kindKey(n), region: region(p), text, before: rect(p.a), after: rect(p.b), ...extra })
 	const rootRatio = ratio({ from: before.rootFontSize, to: after.rootFontSize })
-	if (rootRatio && Math.abs(rootRatio - 1) > 0.001) add('warning', 'style', root, root.a, `${propName('font-size')} całej strony (html): ${before.rootFontSize} → ${after.rootFontSize}`)
+	if (rootRatio && Math.abs(rootRatio - 1) > 0.001) add('warning', 'style', root, root.a, `${propName('font-size')} of the whole page (html): ${before.rootFontSize} → ${after.rootFontSize}`)
 
 	// 1. What changed at each element by itself.
 	const pairs = []
@@ -121,29 +121,29 @@ export function diffDom(before, after, root, tolerance = 2) {
 		if (p.hidden) continue
 		const { a, b } = p
 		if (p.gone) {
-			const why = b.style.display === 'none' ? 'display: none' : b.style.visibility !== 'visible' ? 'visibility: hidden' : Number(b.style.opacity) <= 0.02 ? 'opacity: 0' : !b.w || !b.h ? `rozmiar ${round(b.w)}×${round(b.h)} px` : 'ukryty przez element nadrzędny'
-			add('warning', 'gone', p, a, `zniknął ze strony (jest w kodzie, ale niewidoczny: ${why})`, { after: p.parent ? rect(p.parent.b) : null })
+			const why = b.style.display === 'none' ? 'display: none' : b.style.visibility !== 'visible' ? 'visibility: hidden' : Number(b.style.opacity) <= 0.02 ? 'opacity: 0' : !b.w || !b.h ? `size ${round(b.w)}×${round(b.h)} px` : 'hidden by a parent element'
+			add('warning', 'gone', p, a, `disappeared from the page (still in the code, but not visible: ${why})`, { after: p.parent ? rect(p.parent.b) : null })
 			continue
 		}
-		if (p.appeared) add('warning', 'new', p, b, 'pojawił się (wcześniej niewidoczny)')
+		if (p.appeared) add('warning', 'new', p, b, 'appeared (was hidden before)')
 		for (const n of p.lost) {
 			const pic = n.img ? null : find(n, k => k.img && k.visible)
-			add('warning', 'gone', { ...p, a: n, b: null }, n, n.moved ? 'został przeniesiony w inne miejsce strony' : `zniknął ze strony${pic ? `, razem z: ${label(pic)}` : ''}`, { before: rect(n), after: rect(b) })
+			add('warning', 'gone', { ...p, a: n, b: null }, n, n.moved ? 'moved to another part of the page' : `disappeared from the page${pic ? `, along with ${label(pic)}` : ''}`, { before: rect(n), after: rect(b) })
 		}
-		for (const n of p.gained) if (!n.taken) add('warning', 'new', { ...p, a: n, b: n }, n, 'pojawił się nowy element', { before: rect(a), after: rect(n) })
-		if (p.textChanged) add('warning', 'text', p, a, `zmienił się tekst: „${short(a.text)}” → „${short(b.text)}”`)
-		if (p.imageBroke) add('error', 'image', p, a, 'obrazek nie wczytuje się (pusty albo błąd pliku)')
-		else if (p.thumbDiff > 0.03 && !p.imageChanged) add('warning', 'image', p, a, `przedstawia co innego, choć plik nazywa się tak samo (różnica ${Math.round(p.thumbDiff * 100)}%)`)
-		if (p.iconChanged) add('warning', 'image', p, a, 'zmienił się rysunek ikony (SVG)')
-		if (!p.imageBroke && p.imageChanged) add('warning', 'image', p, a, `inny plik obrazka: ${a.img.src} → ${b.img.src}`)
-		if (p.a.href !== undefined && p.a.href !== p.b.href) add('warning', 'link', p, a, `link prowadzi gdzie indziej: ${short(a.href)} → ${short(b.href ?? '')}`)
+		for (const n of p.gained) if (!n.taken) add('warning', 'new', { ...p, a: n, b: n }, n, 'new element appeared', { before: rect(a), after: rect(n) })
+		if (p.textChanged) add('warning', 'text', p, a, `text changed: “${short(a.text)}” → “${short(b.text)}”`)
+		if (p.imageBroke) add('error', 'image', p, a, 'image fails to load (empty or broken file)')
+		else if (p.thumbDiff > 0.03 && !p.imageChanged) add('warning', 'image', p, a, `shows something else under the same file name (${Math.round(p.thumbDiff * 100)}% different)`)
+		if (p.iconChanged) add('warning', 'image', p, a, 'icon drawing changed (SVG)')
+		if (!p.imageBroke && p.imageChanged) add('warning', 'image', p, a, `different image file: ${a.img.src} → ${b.img.src}`)
+		if (p.a.href !== undefined && p.a.href !== p.b.href) add('warning', 'link', p, a, `link points elsewhere: ${short(a.href)} → ${short(b.href ?? '')}`)
 		const shown = a.visible && b.visible
 		const rx = p.dx - (p.parent?.dx ?? 0), ry = p.dy - (p.parent?.dy ?? 0)
 		const moved = Math.abs(rx) >= tolerance || Math.abs(ry) >= tolerance
 		if (p.style.length && (shown || p.kids.some(k => k.a.visible))) {
 			const text = styleText(p.style)
 			const layout = p.style.some(c => before.layoutProps.includes(c.prop))
-			const geometry = layout ? [moved && !p.style.every(c => FONT.has(c.prop)) && `przesunięty o ${movement(rx, ry)}`, p.resized && `rozmiar ${round(a.w)}×${round(a.h)} → ${round(b.w)}×${round(b.h)} px`].filter(Boolean) : []
+			const geometry = layout ? [moved && !p.style.every(c => FONT.has(c.prop)) && `moved ${movement(rx, ry)}`, p.resized && `size ${round(a.w)}×${round(a.h)} → ${round(b.w)}×${round(b.h)} px`].filter(Boolean) : []
 			// Computed values that differ but draw nothing different are not worth a person's time.
 			if (text.length) add('warning', p.style.some(c => FONT.has(c.prop)) ? 'font' : layout ? 'layout' : 'style', p, a, text.join('; ') + (geometry.length ? ` (${geometry.join(', ')})` : ''), { visual: !layout, geometry: geometry.length > 0, sig: [...new Set(p.style.map(c => `${c.prop.replace(SIDES, '$1$3').replace(/-(top-left|bottom-right)-radius/, '-radius')}→${c.to}`))].sort().join(';'), change: styleText(p.style.map(c => ({ ...c }))).map(t => t.replace(/: .* → /, ' → ')).join('; ') })
 		}
@@ -158,7 +158,7 @@ export function diffDom(before, after, root, tolerance = 2) {
 			else if (family.some(k => k.reportedMove && Math.abs(k.reportedMove[0] - rx) < 1 && Math.abs(k.reportedMove[1] - ry) < 1)) consequences++
 			else {
 				p.reportedMove = [rx, ry]
-				add('warning', 'move', p, a, `przesunięty o ${movement(rx, ry)}`)
+				add('warning', 'move', p, a, `moved ${movement(rx, ry)}`)
 			}
 		}
 		if (p.resized && !moved) {
@@ -166,7 +166,7 @@ export function diffDom(before, after, root, tolerance = 2) {
 			if (p.causeBelow || ancestorCause || explainedBySiblings || p.kids.some(k => k.resized && k.a.visible) || p.parent.resizeReported) consequences++
 			else {
 				p.resizeReported = true
-				add('warning', 'size', p, a, `zmiana rozmiaru ${round(a.w)}×${round(a.h)} → ${round(b.w)}×${round(b.h)} px bez zmiany stylu${a.text ? ' (inaczej łamie się tekst albo użyta jest inna czcionka)' : ''}`)
+				add('warning', 'size', p, a, `resized ${round(a.w)}×${round(a.h)} → ${round(b.w)}×${round(b.h)} px with no change in style${a.text ? ' (the text wraps differently or another font is used)' : ''}`)
 			}
 		}
 	}
@@ -181,9 +181,9 @@ export function diffDom(before, after, root, tolerance = 2) {
 	const restyled = shownPairs.filter(p => p.style.length).length
 	const massive = restyled > 20 && restyled / shownPairs.length > 0.35
 	if (massive || (before.cssRules > 20 && after.cssRules < before.cssRules / 3)) {
-		const rules = after.cssRules < before.cssRules / 2 ? `; reguł CSS: ${before.cssRules} → ${after.cssRules}, style się nie wczytują` : ''
+		const rules = after.cssRules < before.cssRules / 2 ? `; CSS rules: ${before.cssRules} → ${after.cssRules}, styles fail to load` : ''
 		kept = kept.filter(f => f.severity === 'error')
-		kept.unshift({ severity: 'error', type: 'massive', el: 'cała strona', kind: 'page', region: '', text: `wygląd całej strony się zmienił: inne style ma ${restyled} z ${shownPairs.length} elementów${rules}` })
+		kept.unshift({ severity: 'error', type: 'massive', el: 'whole page', kind: 'page', region: '', text: `the look of the whole page changed: ${restyled} of ${shownPairs.length} elements have different styles${rules}` })
 		return { findings: kept, pairs, consequences: consequences + findings.length, massive: true, pageFont }
 	}
 	return { findings: kept, pairs, consequences: consequences + findings.length - kept.length, pageFont }
@@ -192,21 +192,21 @@ export function diffDom(before, after, root, tolerance = 2) {
 /** Page-level checks: does it work at all, errors, fonts, title, layout shift. */
 export function diffPage(b, a, options) {
 	const out = []
-	const add = (severity, type, text, el = 'cała strona') => out.push({ severity, type, el, kind: 'page', region: '', text })
-	if (b.status < 400 && (a.status >= 400 || a.status === 0)) add('error', 'page', a.status ? `strona zwraca błąd ${a.status}` : 'strona się nie otwiera')
+	const add = (severity, type, text, el = 'whole page') => out.push({ severity, type, el, kind: 'page', region: '', text })
+	if (b.status < 400 && (a.status >= 400 || a.status === 0)) add('error', 'page', a.status ? `page returns HTTP ${a.status}` : 'page does not open')
 	const known = new Set(b.errors.map(e => e.type + e.text))
 	for (const e of a.errors) {
 		if (known.has(e.type + e.text)) continue
 		known.add(e.type + e.text)
-		add('error', e.type, { js: 'nowy błąd JavaScript: ', resource: 'nie wczytuje się plik: ', console: 'nowy błąd w konsoli: ', fatal: 'nie udało się wczytać strony: ' }[e.type] + e.text)
+		add('error', e.type, { js: 'new JavaScript error: ', resource: 'file fails to load: ', console: 'new console error: ', fatal: 'page failed to load: ' }[e.type] + e.text)
 	}
 	if (b.dom && a.dom) {
-		if (b.dom.title !== a.dom.title) add('warning', 'text', `zmienił się tytuł strony: „${b.dom.title}” → „${a.dom.title}”`)
-		for (const f of a.dom.fonts) if (!b.dom.fonts.includes(f)) add('error', 'font', `czcionka „${f}” się nie wczytuje`)
-		for (const f of b.dom.loadedFonts) if (!/fallback/i.test(f) && !a.dom.loadedFonts.includes(f) && !a.dom.fonts.includes(f)) add('warning', 'font', `strona przestała używać czcionki „${f}”`)
-		if (a.dom.width > a.dom.viewport + 1 && b.dom.width <= b.dom.viewport + 1) add('warning', 'overflow', `strona jest szersza niż ekran o ${a.dom.width - a.dom.viewport} px (pojawia się przewijanie w bok)`)
+		if (b.dom.title !== a.dom.title) add('warning', 'text', `page title changed: “${b.dom.title}” → “${a.dom.title}”`)
+		for (const f of a.dom.fonts) if (!b.dom.fonts.includes(f)) add('error', 'font', `font “${f}” fails to load`)
+		for (const f of b.dom.loadedFonts) if (!/fallback/i.test(f) && !a.dom.loadedFonts.includes(f) && !a.dom.fonts.includes(f)) add('warning', 'font', `page no longer uses font “${f}”`)
+		if (a.dom.width > a.dom.viewport + 1 && b.dom.width <= b.dom.viewport + 1) add('warning', 'overflow', `page is ${a.dom.width - a.dom.viewport} px wider than the screen (it scrolls sideways)`)
 	}
 	const rise = a.cls.value - b.cls.value
-	if (rise >= options.clsRise) add('warning', 'cls', `CLS ${b.cls.value.toFixed(3)} → ${a.cls.value.toFixed(3)}${a.cls.value > 0.1 ? ' (powyżej progu Google 0,1)' : ''}; podczas wczytywania skacze: ${a.cls.sources.join(', ') || 'nieustalony element'}`)
+	if (rise >= options.clsRise) add('warning', 'cls', `CLS ${b.cls.value.toFixed(3)} → ${a.cls.value.toFixed(3)}${a.cls.value > 0.1 ? ' (above Google’s 0.1 threshold)' : ''}; shifting while loading: ${a.cls.sources.join(', ') || 'unidentified element'}`)
 	return out
 }
