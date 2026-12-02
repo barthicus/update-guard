@@ -13,7 +13,7 @@ Every project keeps its own in `.github/update-guard.json`. All of them are opti
 
 | Setting | Default | What |
 | --- | --- | --- |
-| `pages` | `"all"` | `"all"` pages of the build folder, or a list: `["/", "/work/"]`. Live addresses need the list. |
+| `pages` | `"all"` | `"all"` pages; `"layouts"`: one page per layout, the fewest pages that together contain every building block (an element with its classes, inside its parent), so ten posts of one template cost one page; or a list: `["/", "/work/"]`. Pages come from the build folder, or from `sitemap-index.xml` / `sitemap.xml` of a live address. |
 | `exclude` | `[]` | Pages to leave out, `*` is anything: `["/drafts/*"]` |
 | `widths` | `[360, 768, 1440]` | Screen widths in px |
 | `mask` | `[]` | CSS selectors to hide (a map, an ad) |
