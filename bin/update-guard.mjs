@@ -36,7 +36,7 @@ try {
 	await browser.close()
 	b.close()
 	a.close()
-	writeReport(v.out, result, result.before, result.after, v.name)
+	writeReport(v.out, result, result.before, result.after, v.name, { before: v.before, after: v.after })
 	console.log(toMarkdown(result, v.name))
 	console.error(`Checked: ${config.pages.join(', ')} at ${config.widths.join(', ')} px; views measured again: ${result.remeasured}`)
 	process.exitCode = { ok: 0, warning: 1, error: 2 }[result.status]

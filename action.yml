@@ -69,7 +69,7 @@ runs:
         path: ${{ runner.temp }}/update-guard-page/${{ inputs.artifact }}.html
         archive: false
         if-no-files-found: ignore
-        retention-days: 30
+        retention-days: 90
     - name: Summary
       if: always()
       shell: bash

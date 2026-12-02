@@ -5,10 +5,10 @@ Compares a site before and after a dependency update and says, in plain English,
     node bin/update-guard.mjs --before <dir|url> --after <dir|url> [--config file.json] [--out report] [--name "Astro 7.4.13"]
 
 Exit code: 0 nothing changed, 1 differences a person should look at, 2 the site is broken (or the tool failed).
-Writes to the `--out` folder: `index.html`, the report with before/after pictures in one self-contained file;
-`mail.html` with its pictures in `mail/` (referred to as `cid:1-before` etc., and a `<!--note-->` slot for your own text);
-`report.md` and `report.json`. The report starts with a verdict and a table of the pages checked at each width, then
-shows each difference with pictures.
+Writes to the `--out` folder: `index.html`, the full report in one self-contained file (verdict, the pages and widths
+checked, each difference with before/after pictures, light and dark); `mail.html`, a short version for e-mail (verdict,
+the number of differences per page and width, a `<!--note-->` slot for your own text and links, inline styles only);
+`report.md` for a run summary, and `report.json`.
 
 ## Settings
 
@@ -41,7 +41,7 @@ Checks: `page`, `fatal`, `js`, `console`, `resource`, `massive`, `font`, `style`
         fail-on: warning   # or error, or never (report only)
 
 The report goes to the run's summary, with a link that opens the page with pictures straight in the browser (an
-unzipped artifact). Outputs: `status`, `report-url`, `report-dir`. The old and the new version must be there already: either built earlier in
+unzipped artifact, kept 90 days). Outputs: `status`, `report-url`, `report-dir`. The old and the new version must be there already: either built earlier in
 the job or deployed somewhere the job can reach.
 
 ## How it works
