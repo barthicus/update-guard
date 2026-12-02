@@ -13,11 +13,24 @@ export const launch = () => chromium.launch(process.env.CHROME_PATH ? { executab
 
 // The whole page, through Chrome directly: its fast PNG encoding takes about a third less time than Playwright's
 // screenshot, and the animations it would stop are already finished or cancelled by settle().
-async function fullPage(cdp) {
-	const { cssContentSize: c } = await cdp.send('Page.getLayoutMetrics')
-	const clip = { x: 0, y: 0, width: Math.ceil(c.width), height: Math.ceil(c.height), scale: 1 }
-	const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, optimizeForSpeed: true, clip })
-	return Buffer.from(data, 'base64')
+// Chrome calls have no time limit of their own: one that doesn't answer in 20 s falls back to Playwright's screenshot.
+async function fullPage(cdp, page) {
+	let timer
+	const fast = (async () => {
+		const { cssContentSize: c } = await cdp.send('Page.getLayoutMetrics')
+		const clip = { x: 0, y: 0, width: Math.ceil(c.width), height: Math.ceil(c.height), scale: 1 }
+		const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, optimizeForSpeed: true, clip })
+		return Buffer.from(data, 'base64')
+	})()
+	const late = new Promise((_, no) => (timer = setTimeout(() => no(new Error('slow')), 20_000)))
+	try {
+		return await Promise.race([fast, late])
+	} catch {
+		fast.catch(() => {})
+		return page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide' })
+	} finally {
+		clearTimeout(timer)
+	}
 }
 
 async function settle(page) {
@@ -26,7 +39,7 @@ async function settle(page) {
 		// Wait for drawn frames, not for time: on a slow machine a timer outruns the observers that reveal things on scroll.
 		const frames = n => new Promise(r => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : setTimeout(r)); f() })
 		// Steps shorter than the window, so every part of the page is seen at least once.
-		for (let y = 0; y < document.documentElement.scrollHeight; y += Math.round(innerHeight * 0.8)) {
+		for (let y = 0; y < document.documentElement.scrollHeight; y += Math.max(300, Math.round(innerHeight * 0.8))) {
 			scrollTo({ top: y, behavior: 'instant' })
 			await frames(3)
 		}
@@ -70,6 +83,7 @@ async function measureCls(browser, url, width, opts) {
 			}
 		}).observe({ type: 'layout-shift', buffered: true })
 	})
+	const watchdog = setTimeout(() => ctx.close().catch(() => {}), opts.timeout * 2)
 	try {
 		await page.goto(url, { waitUntil: 'load', timeout: opts.timeout })
 		await page.waitForTimeout(700)
@@ -77,7 +91,8 @@ async function measureCls(browser, url, width, opts) {
 	} catch {
 		return { value: 0, sources: [] }
 	} finally {
-		await ctx.close()
+		clearTimeout(watchdog)
+		await ctx.close().catch(() => {})
 	}
 }
 
@@ -105,6 +120,11 @@ async function capturePage(browser, origin, path, width, config) {
 	})
 	page.on('console', m => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && errors.push({ type: 'console', text: clean(m.text()) }))
 	const out = { path, width, errors, status: 0 }
+	// Nothing Playwright runs inside a page has a time limit: a page (or Chrome) that stops answering ends the view
+	// with an error instead of the whole run waiting forever.
+	const limit = opts.timeout * 4
+	let stuck = false
+	const watchdog = setTimeout(() => ((stuck = true), ctx.close().catch(() => {})), limit)
 	try {
 		const res = await page.goto(origin + path, { waitUntil: 'load', timeout: opts.timeout })
 		out.status = res?.status() ?? 0
@@ -117,7 +137,7 @@ async function capturePage(browser, origin, path, width, config) {
 		// A full-page screenshot can itself wake the page up (observers see a taller window). Take the elements between two
 		// screenshots, and only trust them when both screenshots show the same thing.
 		const cdp = await ctx.newCDPSession(page)
-		const shot = () => fullPage(cdp)
+		const shot = () => fullPage(cdp, page)
 		let png = await shot()
 		for (let i = 0; i < 4; i++) {
 			await page.waitForTimeout(200)
@@ -127,9 +147,10 @@ async function capturePage(browser, origin, path, width, config) {
 			png = out.png
 		}
 	} catch (e) {
-		errors.push({ type: 'fatal', text: clean(e.message.split('\n')[0]) })
+		errors.push({ type: 'fatal', text: stuck ? `the page did not finish in ${limit / 1000} s` : clean(e.message.split('\n')[0]) })
 	}
-	await ctx.close()
+	clearTimeout(watchdog)
+	await ctx.close().catch(() => {})
 	const clsWidths = [Math.min(...config.widths), Math.max(...config.widths)]
 	out.cls = clsWidths.includes(width) ? await measureCls(browser, origin + path, width, opts) : { value: 0, sources: [] }
 	return out
@@ -139,7 +160,12 @@ async function capturePage(browser, origin, path, width, config) {
 export async function captureSite(browser, origin, config, views = config.widths.flatMap(w => config.pages.map(p => [w, p])), concurrency = config.concurrency ?? 4) {
 	const jobs = [...views], out = new Map()
 	await Promise.all(Array.from({ length: concurrency }, async () => {
-		for (let j; (j = jobs.shift()); ) out.set(`${j[0]} ${j[1]}`, await capturePage(browser, origin, j[1], j[0], config))
+		for (let j; (j = jobs.shift()); ) {
+			const t = Date.now()
+			out.set(`${j[0]} ${j[1]}`, await capturePage(browser, origin, j[1], j[0], config))
+			// Progress, so that a log shows where a slow run spends its time.
+			console.error(`${new URL(origin).host} ${out.size}/${views.length} ${j[0]} px ${j[1]} ${((Date.now() - t) / 1000).toFixed(1)} s`)
+		}
 	}))
 	return out
 }
