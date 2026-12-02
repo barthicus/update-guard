@@ -101,7 +101,9 @@ td.warning{background:var(--warning-bg);font-weight:600}td.error{background:var(
 .shots{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}@media (max-width:700px){.shots{grid-template-columns:1fr}}
 figure{margin:0}figcaption{font-size:12px;color:var(--muted);margin:0 0 4px;text-transform:uppercase;letter-spacing:.04em}figure img{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:6px}figure em{font-size:13px;color:var(--muted)}
 .none{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px;color:var(--muted)}
-footer{margin:40px 0 0;padding:20px 0 40px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}footer p{margin:0 0 10px;max-width:820px}`
+footer{margin:40px 0 0;padding:16px 0 40px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}footer p{margin:0 0 8px;max-width:760px}
+details{margin:0 0 12px}summary{cursor:pointer;color:var(--ink);font-weight:600}details p{margin:8px 0 0}
+.lead{color:var(--muted);font-size:14px;margin:-6px 0 12px}.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}.chips li{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:3px 10px}.chips a{color:var(--ink)}`
 
 function page(result, name, pictures, { before, after }) {
 	const [icon, text] = STATUS[result.status]
@@ -135,7 +137,8 @@ function page(result, name, pictures, { before, after }) {
 <div class="tiles">${tiles.map(([n, t]) => `<div class="tile"><b>${n}</b><span>${t}</span></div>`).join('')}</div></section>
 <h2>Pages</h2>${table}
 <h2>Differences${result.groups.length ? ` (${result.groups.length})` : ''}</h2>${diffs.join('') || '<p class="none">None. Every page looks and works the same as before.</p>'}${more}
-<footer>${rest.length ? `<p>${rest.length} more ${rest.length === 1 ? 'page is' : 'pages are'} built from the same blocks as the ones checked, so they weren't opened separately: ${rest.map(p => `<code>${esc(p)}</code>`).join(', ')}.</p>` : ''}<p>${esc(SCOPE)}</p><p>${result.pages.reduce((s, p) => s + p.consequences, 0)} knock-on changes (elements only pushed aside by a difference above) are left out. Made by <a href="${HOME}">update-guard</a> ${VERSION}.</p></footer></main></body></html>`
+${rest.length ? `<h2>Also covered (${rest.length})</h2><p class="lead">Built from the same blocks as the pages above, so they weren't opened separately.</p><ul class="chips">${rest.map(p => `<li>${isUrl(after) ? `<a href="${esc(new URL(p, after).href)}"><code>${esc(p)}</code></a>` : `<code>${esc(p)}</code>`}</li>`).join('')}</ul>` : ''}
+<footer><details><summary>What this test checks</summary><p>${esc(SCOPE)}</p></details><p>Knock-on changes left out: ${result.pages.reduce((s, p) => s + p.consequences, 0)} (elements only pushed aside by a difference above).</p><p>Made by <a href="${HOME}">update-guard</a> ${VERSION}.</p></footer></main></body></html>`
 }
 
 export function writeReport(dir, result, before, after, name = '', sites = {}) {
