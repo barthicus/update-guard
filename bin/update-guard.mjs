@@ -7,6 +7,7 @@ import { launch } from '../src/capture.mjs'
 import { guard } from '../src/compare.mjs'
 import { toMarkdown, writeReport } from '../src/report.mjs'
 import { listPages, serve } from '../src/serve.mjs'
+import { pickByLayout, readPage, sitemapPages } from '../src/layouts.mjs'
 
 const { values: v } = parseArgs({ options: { before: { type: 'string' }, after: { type: 'string' }, config: { type: 'string' }, out: { type: 'string', default: 'report' }, name: { type: 'string', default: '' } } })
 if (!v.before || !v.after) {
@@ -16,11 +17,22 @@ if (!v.before || !v.after) {
 try {
 	const isUrl = s => /^https?:/.test(s)
 	const config = loadConfig(v.config)
-	config.pages = selectPages(config, isUrl(v.before) ? null : listPages(v.before))
 	const open = async s => (isUrl(s) ? { origin: new URL(s).origin, close() {} } : serve(s))
 	const [b, a] = [await open(v.before), await open(v.after)]
+	// The new version decides what there is to check: its pages, and for "layouts" the building blocks they are made of.
+	const mode = config.pages
+	const found = Array.isArray(config.pages) ? null : isUrl(v.after) ? await sitemapPages(a.origin, config.headers) : listPages(v.after)
+	config.pages = selectPages(config, found)
+	if (mode === 'layouts') {
+		const html = new Map()
+		for (const p of config.pages) html.set(p, isUrl(v.after) ? await (await fetch(a.origin + p, { headers: config.headers })).text() : readPage(v.after, p))
+		const picked = pickByLayout(html)
+		config.picked = { from: config.pages.length, pages: picked }
+		config.pages = picked.map(p => p.path)
+	}
 	const browser = await launch()
 	const result = await guard(browser, b.origin, a.origin, config)
+	result.picked = config.picked
 	await browser.close()
 	b.close()
 	a.close()

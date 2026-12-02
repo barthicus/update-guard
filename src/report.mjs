@@ -12,6 +12,7 @@ const title = g => `${who(g)}: ${g.text}${g.texts.length > 1 ? ' (wartości ró�
 export function toMarkdown(result, name = '') {
 	const [icon, text] = STATUS[result.status]
 	const lines = [`## ${icon} ${text}${name ? ` — ${name}` : ''}`, '', `Sprawdzono ${new Set(result.pages.map(p => p.path)).size} podstron × ${new Set(result.pages.map(p => p.width)).size} szerokości.`, '']
+	if (result.picked) lines.splice(3, 0, `Strony wybrane według układu: ${result.picked.pages.length} z ${result.picked.from}, pozostałe są zbudowane z tych samych elementów.`, '')
 	for (const g of result.groups) lines.push(`- ${STATUS[g.severity][0]} **${title(g)}**  \n  ${where(g)}`)
 	return lines.join('\n') + '\n'
 }

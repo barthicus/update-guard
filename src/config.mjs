@@ -40,7 +40,7 @@ export function checkConfig(raw) {
 	const fail = m => { throw new Error(m) }
 	for (const k of Object.keys(raw)) if (!KEYS.includes(k)) fail(`unknown setting "${k}" (known: ${KEYS.join(', ')})`)
 	const c = { ...DEFAULTS, ...raw }
-	if (c.pages !== 'all' && !(Array.isArray(c.pages) && c.pages.length && c.pages.every(p => typeof p === 'string' && p.startsWith('/')))) fail('"pages" is "all" or a list of paths starting with /')
+	if (!['all', 'layouts'].includes(c.pages) && !(Array.isArray(c.pages) && c.pages.length && c.pages.every(p => typeof p === 'string' && p.startsWith('/')))) fail('"pages" is "all", "layouts" or a list of paths starting with /')
 	if (!Array.isArray(c.widths) || !c.widths.length || !c.widths.every(w => Number.isInteger(w) && w >= 200 && w <= 4000)) fail('"widths" is a list of screen widths in pixels')
 	for (const k of ['exclude', 'mask', 'ignore']) if (!Array.isArray(c[k])) fail(`"${k}" is a list`)
 	for (const [k, v] of Object.entries(c.checks)) {
@@ -60,8 +60,9 @@ export const matches = (pattern, path) => new RegExp(`^${pattern.split('*').map(
 
 /** The pages to check: the listed ones or all found, without the excluded ones. Never an empty list. */
 export function selectPages(config, found) {
-	if (config.pages === 'all' && !found) throw new Error('"pages": "all" works on build folders; for live addresses list the pages')
-	const pages = (config.pages === 'all' ? found : config.pages).filter(p => !config.exclude.some(x => matches(x, p)))
+	const listed = Array.isArray(config.pages)
+	if (!listed && !found) throw new Error(`"pages": "${config.pages}" needs a build folder or a sitemap; without them list the pages`)
+	const pages = (listed ? config.pages : found).filter(p => !config.exclude.some(x => matches(x, p)))
 	if (!pages.length) throw new Error('There are no pages to check')
 	return pages
 }

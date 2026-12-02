@@ -11,12 +11,22 @@ function samePicture(a, b) {
 
 export const launch = () => chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' })
 
+// The whole page, through Chrome directly: its fast PNG encoding takes about a third less time than Playwright's
+// screenshot, and the animations it would stop are already finished or cancelled by settle().
+async function fullPage(cdp) {
+	const { cssContentSize: c } = await cdp.send('Page.getLayoutMetrics')
+	const clip = { x: 0, y: 0, width: Math.ceil(c.width), height: Math.ceil(c.height), scale: 1 }
+	const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, optimizeForSpeed: true, clip })
+	return Buffer.from(data, 'base64')
+}
+
 async function settle(page) {
 	await page.evaluate(async () => {
 		const wait = ms => new Promise(r => setTimeout(r, ms))
 		// Wait for drawn frames, not for time: on a slow machine a timer outruns the observers that reveal things on scroll.
 		const frames = n => new Promise(r => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : setTimeout(r)); f() })
-		for (let y = 0; y < document.documentElement.scrollHeight; y += 400) {
+		// Steps shorter than the window, so every part of the page is seen at least once.
+		for (let y = 0; y < document.documentElement.scrollHeight; y += Math.round(innerHeight * 0.8)) {
 			scrollTo({ top: y, behavior: 'instant' })
 			await frames(3)
 		}
@@ -101,12 +111,13 @@ async function capturePage(browser, origin, path, width, config) {
 		// A preview behind a sign-in page must not pass as "nothing changed".
 		if (new URL(page.url()).origin !== origin) throw new Error(`redirected to another site: ${new URL(page.url()).origin}`)
 		if (out.status === 401 || out.status === 403) throw new Error(`access denied (${out.status})`)
-		await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important}video,audio{filter:brightness(0)!important}' })
+		await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important;caret-color:transparent!important}video,audio{filter:brightness(0)!important}' })
 		await settle(page)
 		if (config.mask?.length) await page.addStyleTag({ content: `${config.mask.join(',')}{visibility:hidden!important}` })
 		// A full-page screenshot can itself wake the page up (observers see a taller window). Take the elements between two
 		// screenshots, and only trust them when both screenshots show the same thing.
-		const shot = () => page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide' })
+		const cdp = await ctx.newCDPSession(page)
+		const shot = () => fullPage(cdp)
 		let png = await shot()
 		for (let i = 0; i < 4; i++) {
 			await page.waitForTimeout(200)
