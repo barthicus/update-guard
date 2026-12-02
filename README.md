@@ -5,7 +5,8 @@ Compares a site before and after a dependency update and says, in Polish, what c
     node bin/update-guard.mjs --before <dir|url> --after <dir|url> [--config file.json] [--out report] [--name "Astro 7.4.13"]
 
 Exit code: 0 nothing changed, 1 differences a person should look at, 2 the site is broken (or the tool failed).
-Writes `index.html` (with before/after pictures), `report.md` and `report.json` to the `--out` folder.
+Writes `index.html` (with before/after pictures), `report.md` and `report.json` to the `--out` folder. The report starts with
+a verdict and a table of the pages checked at each width, then lists the differences; what the test compares is folded away at the end.
 
 ## Settings
 

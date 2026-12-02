@@ -27,7 +27,7 @@ try {
 		const html = new Map()
 		for (const p of config.pages) html.set(p, isUrl(v.after) ? await (await fetch(a.origin + p, { headers: config.headers })).text() : readPage(v.after, p))
 		const picked = pickByLayout(html)
-		config.picked = { from: config.pages.length, pages: picked }
+		config.picked = { from: config.pages.length, pages: picked, skipped: config.pages.filter(p => !picked.some(k => k.path === p)) }
 		config.pages = picked.map(p => p.path)
 	}
 	const browser = await launch()
