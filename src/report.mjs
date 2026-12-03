@@ -5,7 +5,7 @@ import { crop, decode } from './pixels.mjs'
 
 const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
 const HOME = 'https://github.com/barthicus/update-guard'
-const STATUS = { ok: ['✅', 'Safe to update'], warning: ['🟡', 'Changes found, review before merging'], error: ['🔴', 'Site broken, do not update'] }
+const STATUS = { ok: ['✅', 'No changes found'], warning: ['🟡', 'Changes found, review before merging'], error: ['🔴', 'Site broken, do not update'] }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 const where = g => `${g.paths.length > 3 ? `${g.paths.length} pages` : g.paths.join(', ')} · ${g.widths.join(', ')} px${g.regions.length && g.regions.length < 4 ? ' · ' + g.regions.join(', ') : ''}`
 const who = g => (g.elements.length > 1 ? `${g.elements[0]} and ${g.elements.length - 1} similar` : g.elements[0])

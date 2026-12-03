@@ -18,6 +18,6 @@ test('the report has one row per page and one column per width', () => {
 
 test('a clean run says the update can go in', () => {
 	const md = toMarkdown({ status: 'ok', pages: [view('/', 360)], groups: [] })
-	assert.match(md, /^## ✅ Safe to update\n/)
+	assert.match(md, /^## ✅ No changes found\n/)
 	assert.doesNotMatch(md, /more pages? uses?/)
 })
