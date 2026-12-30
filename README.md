@@ -1,73 +1,190 @@
+![update-guard: know what a dependency update changed on your site](docs/banner.png)
+
 # update-guard
 
 [![test](https://github.com/barthicus/update-guard/actions/workflows/test.yml/badge.svg)](https://github.com/barthicus/update-guard/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Compares a site before and after a dependency update and says, in plain English, what changed: "heading “Our team”: font size: 32px → 40px".
-Use it to review dependency updates, or as the check that decides whether they can be merged automatically.
+**Did that dependency update break anything on your site?** update-guard opens the old and the new version in Chrome, compares them page by page, and tells you in plain English what changed.
+
+Dependabot opens a pull request, the build passes, and you still don't know whether the site looks the same. Instead of clicking through it yourself, you get a list like this:
+
+> 🟡 **heading “Our team”:** font size: 32px → 40px
+>
+> 🟡 **link “Start a project”:** corner radius: 8px → 0px
+
+...and a report with before and after pictures:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/report-dark.png">
   <img src="docs/report-light.png" alt="Report for an example site: changes found, one page checked at three widths, four differences, the first shown with before and after pictures">
 </picture>
 
-## Command line
+## Why use it
 
-Needs Node.js 22 or newer and Google Chrome.
+- **Tells you what changed, not just where.** You read “font size: 32px → 40px” instead of hunting for highlighted pixels.
+- **Shows the cause, not the consequences.** If a bigger heading pushes the rest of the page down, you hear about the heading.
+- **Few false alarms.** Every difference is measured again, so one-off glitches are dropped.
+- **More than looks.** It also catches JavaScript errors, files that fail to load, broken images, changed links and layout shift.
+- **Nothing to maintain.** There are no test scripts to write and no reference screenshots to store.
 
-    git clone https://github.com/barthicus/update-guard.git
-    cd update-guard
-    npm ci --omit=dev
-    node bin/update-guard.mjs --before <dir|url> --after <dir|url> [--config file.json] [--out report] [--name "Astro 7.4.13"]
+## Quick start
 
-Exit code: 0 nothing changed, 1 differences a person should look at, 2 the site is broken (or the tool failed).
-Writes to the `--out` folder: `index.html`, the full report in one self-contained file (verdict, the pages and widths
-checked, each difference with before/after pictures, light and dark); `mail.html`, a short version for e-mail (verdict,
-the number of differences per page and width, a `<!--note-->` slot for your own text and links, inline styles only);
-`report.md` for a run summary, and `report.json`.
+You need [Node.js](https://nodejs.org) 22 or newer, Google Chrome, and two versions of your site: build folders or web addresses.
 
-## Settings
+```bash
+npx github:barthicus/update-guard --before old/dist --after new/dist
+```
 
-Every project keeps its own in `.github/update-guard.json`. All of them are optional; a misspelt one is an error.
+The result is printed in the terminal, and the full report is saved as `report/index.html`.
 
-| Setting | Default | What |
-| --- | --- | --- |
-| `pages` | `"all"` | `"all"` pages; `"layouts"`: one page per layout, the fewest pages that together contain every building block (an element with its classes, inside its parent), so ten posts of one template cost one page; or a list: `["/", "/work/"]`. Pages come from the build folder, or from `sitemap-index.xml` / `sitemap.xml` of a live address. |
-| `exclude` | `[]` | Pages to leave out, `*` is anything: `["/drafts/*"]` |
-| `widths` | `[360, 768, 1440]` | Screen widths in px |
-| `mask` | `[]` | CSS selectors to hide (a map, an ad) |
-| `checks` | `{}` | Severity per check: `error`, `warning` or `off`, e.g. `{ "cls": "error", "link": "off" }` |
-| `ignore` | `[]` | Known exceptions: `{ "page": "/contact/", "check": "pixels", "element": "Map", "why": "live map" }` |
-| `clsRise` | `0.02` | Rise of CLS worth reporting |
-| `tolerance` | `2` | Movement or resize in px worth reporting |
-| `concurrency` | `4` | Pages captured at once |
-| `blockExternal` | `true` | Block requests to other sites (analytics, embeds) |
-| `locale`, `height`, `timeout`, `headers`, `storageState` | | Browser language, window height, page timeout (ms), request headers, file with a signed-in session |
+| Option | What it does |
+| --- | --- |
+| `--before`, `--after` | The old and the new version: a build folder or an address (required) |
+| `--config` | [Settings file](#settings) |
+| `--out` | Folder for the report, `report` by default |
+| `--name` | Title of the report, e.g. `"Astro 7.4.13"` |
 
-Checks: `page`, `fatal`, `js`, `console`, `resource`, `massive`, `font`, `style`, `layout`, `move`, `size`, `gone`, `new`, `text`, `link`, `image`,
-`pixels`, `overflow`, `cls`. `src/config.mjs` says what each one covers.
+<details>
+<summary><b>Exit codes and report files</b></summary>
+
+| Exit code | Meaning |
+| :-: | --- |
+| `0` | ✅ Nothing changed |
+| `1` | 🟡 There are differences to look at |
+| `2` | 🔴 The site is broken, or the tool itself failed |
+
+| File | What it is |
+| --- | --- |
+| `index.html` | The full report in one file, with pictures, in light and dark |
+| `mail.html` | A short version for e-mail, with a `<!--note-->` slot for your own text |
+| `report.md` | A summary in Markdown |
+| `report.json` | The same data for scripts |
+
+</details>
 
 ## GitHub Action
 
-    - uses: barthicus/update-guard@<commit>
-      with:
-        before: before/dist
-        after: after/dist
-        config: after/.github/update-guard.json
-        fail-on: warning   # or error, or never (report only)
+This workflow checks every pull request against its target branch. Change the build commands and `dist` to match your project:
 
-The report goes to the run's summary, with a link that opens the page with pictures straight in the browser (an
-unzipped artifact, kept 90 days). Outputs: `status`, `report-url`, `report-dir`. The old and the new version must be there already: either built earlier in
-the job or deployed somewhere the job can reach.
+```yaml
+name: Update guard
+on: pull_request
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: "${{ github.base_ref }}", path: before }
+      - uses: actions/checkout@v7
+        with: { path: after }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+
+      - run: npm ci && npm run build
+        working-directory: before
+      - run: npm ci && npm run build
+        working-directory: after
+
+      - uses: barthicus/update-guard@v0.6.3
+        with:
+          before: before/dist
+          after: after/dist
+```
+
+The summary of the run shows the result and links to the report with pictures, which is kept for 90 days. If your host builds previews, skip the builds and pass the two addresses instead.
+
+<details>
+<summary><b>Inputs and outputs</b></summary>
+
+| Input | Default | What it does |
+| --- | --- | --- |
+| `before`, `after` | required | The old and the new version: a build folder or an address |
+| `config` | none | Path to the [settings file](#settings) |
+| `name` | none | Title of the report |
+| `fail-on` | `warning` | When the job fails: `warning` (any difference), `error` (the site is broken) or `never` |
+| `artifact` | `update-guard-report` | Name of the report file |
+
+| Output | What it is |
+| --- | --- |
+| `status` | `ok`, `warning` or `error` |
+| `report-url` | Link to the report with pictures |
+| `report-dir` | Folder with all the report files |
+
+</details>
+
+## Settings
+
+You can start without any. To change something, create a JSON file, for example `.github/update-guard.json`, and pass it as `config`:
+
+```json
+{
+  "pages": "layouts",
+  "exclude": ["/drafts/*"],
+  "mask": [".map"],
+  "checks": { "cls": "error", "link": "off" }
+}
+```
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `pages` | `"all"` | Which pages to check: `"all"`, `"layouts"` (as few pages as cover every layout, so ten posts of one template count as one) or a list such as `["/", "/work/"]` |
+| `exclude` | `[]` | Pages to leave out; `*` matches anything |
+| `widths` | `[360, 768, 1440]` | Screen widths in pixels |
+| `mask` | `[]` | CSS selectors of elements to hide, such as a map or an ad |
+| `checks` | `{}` | How serious each [check](#what-it-checks) is: `error`, `warning` or `off` |
+| `ignore` | `[]` | Known exceptions, e.g. `{ "page": "/contact/", "check": "pixels", "element": "Map", "why": "live map" }` |
+
+<details>
+<summary><b>More settings</b></summary>
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `clsRise` | `0.02` | Smallest rise in layout shift (CLS) to report |
+| `tolerance` | `2` | Smallest move or resize to report, in pixels |
+| `concurrency` | `4` | Pages opened at the same time |
+| `blockExternal` | `true` | Block requests to other sites, such as analytics and embeds |
+| `locale` | `"en-US"` | Browser language |
+| `height` | `900` | Window height in pixels |
+| `timeout` | `30000` | Time limit for a page, in milliseconds |
+| `headers` | none | Extra request headers |
+| `storageState` | none | File with a signed-in Playwright session, for pages behind a login |
+
+</details>
+
+Pages are found in the build folder, or through the sitemap (`sitemap-index.xml` or `sitemap.xml`) of a live site. A misspelt setting is an error, so a typo never switches a check off unnoticed.
+
+## What it checks
+
+| Area | Checks |
+| --- | --- |
+| **The page works** | `page` opens, `fatal` finishes loading, `js` and `console` errors, `resource` files that fail to load |
+| **Look** | `font`, `style` (colors, corners, shadows), `layout` (margins, grid, position), `massive` (most of the page restyled), `pixels` (anything else that looks different) |
+| **Elements** | `move`, `size`, `gone`, `new` |
+| **Content** | `text`, `link`, `image` |
+| **Layout problems** | `overflow` (wider than the screen), `cls` (layout shift while loading) |
+
+**Not covered:** hover and other interactions, animations, video, and browsers other than Chrome.
 
 ## How it works
 
-Every page is captured as a screenshot plus a tree of its elements (position, styles, text, pictures). Elements of the two versions
-are paired, changes are traced to their cause (a bigger heading is reported, the things it pushes down are not), and pixels are compared where the
-element tree sees nothing. A page with findings is captured twice more: differences that the old version has with itself, or that do not repeat, are dropped.
+1. **Capture.** Every page is opened in both versions at every width. The tool saves a screenshot and the position, styles and text of each element.
+2. **Compare.** Elements of the two versions are paired, and each change is traced to its cause. Pixels are compared too, for anything the elements don't explain.
+3. **Confirm.** Pages with differences are opened again. A difference that doesn't repeat, or that the old version also has when compared with itself, is dropped. An error that shows up only sometimes is kept as a warning.
 
-Not covered: hover and other interactions, animations and video content, pages behind a login without `storageState`, other browsers than Chrome.
+## Development
 
-Tests: `npm test` (needs Google Chrome).
+```bash
+git clone https://github.com/barthicus/update-guard.git
+cd update-guard
+npm ci
+npm test
+```
+
+The tests run in Google Chrome and take a few minutes.
 
 ## License
 
