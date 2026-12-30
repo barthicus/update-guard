@@ -1,7 +1,22 @@
 # update-guard
 
-Compares a site before and after a dependency update and says, in plain English, what changed: "heading “Our team”: font size: 32px → 40px".
+[![test](https://github.com/barthicus/update-guard/actions/workflows/test.yml/badge.svg)](https://github.com/barthicus/update-guard/actions/workflows/test.yml)
 
+Compares a site before and after a dependency update and says, in plain English, what changed: "heading “Our team”: font size: 32px → 40px".
+Use it to review dependency updates, or as the check that decides whether they can be merged automatically.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/report-dark.png">
+  <img src="docs/report-light.png" alt="Report for an example site: changes found, one page checked at three widths, four differences, the first shown with before and after pictures">
+</picture>
+
+## Command line
+
+Needs Node.js 22 or newer and Google Chrome.
+
+    git clone https://github.com/barthicus/update-guard.git
+    cd update-guard
+    npm ci --omit=dev
     node bin/update-guard.mjs --before <dir|url> --after <dir|url> [--config file.json] [--out report] [--name "Astro 7.4.13"]
 
 Exit code: 0 nothing changed, 1 differences a person should look at, 2 the site is broken (or the tool failed).
@@ -53,3 +68,7 @@ element tree sees nothing. A page with findings is captured twice more: differen
 Not covered: hover and other interactions, animations and video content, pages behind a login without `storageState`, other browsers than Chrome.
 
 Tests: `npm test` (needs Google Chrome).
+
+## License
+
+[MIT](LICENSE)
